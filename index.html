@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistem Verifikasi Pencairan</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Arial;
+}
+
+body{
+    background:#f5f7fb;
+    padding:20px;
+}
+
+.container{
+    max-width:500px;
+    margin:auto;
+}
+
+.card{
+    background:#fff;
+    padding:20px;
+    border-radius:15px;
+    box-shadow:0 5px 20px rgba(0,0,0,.1);
+}
+
+h2{text-align:center;margin-bottom:10px}
+
+.info{
+    text-align:center;
+    font-size:13px;
+    color:#666;
+    margin-bottom:15px;
+}
+
+input{
+    width:100%;
+    padding:12px;
+    margin-bottom:10px;
+    border:1px solid #ddd;
+    border-radius:8px;
+}
+
+button{
+    width:100%;
+    padding:12px;
+    margin-top:8px;
+    border:none;
+    border-radius:8px;
+    background:#1565ff;
+    color:#fff;
+    font-size:16px;
+    cursor:pointer;
+}
+
+.print{
+    background:#28a745;
+}
+
+/* LOADING */
+.loader{
+    display:none;
+    margin:15px auto;
+    border:5px solid #eee;
+    border-top:5px solid #1565ff;
+    border-radius:50%;
+    width:40px;
+    height:40px;
+    animation:spin 1s linear infinite;
+}
+
+@keyframes spin{
+    0%{transform:rotate(0deg)}
+    100%{transform:rotate(360deg)}
+}
+
+/* STRUK */
+.struk{
+    display:none;
+    margin-top:20px;
+    background:#fff;
+    padding:20px;
+    border-radius:15px;
+    box-shadow:0 5px 20px rgba(0,0,0,.1);
+}
+
+.row{
+    display:flex;
+    justify-content:space-between;
+    padding:8px 0;
+    border-bottom:1px dashed #eee;
+    font-size:14px;
+}
+
+.status{
+    text-align:center;
+    padding:12px;
+    margin-top:10px;
+    border-radius:8px;
+    font-weight:bold;
+    font-size:18px;
+}
+
+.pending{background:#fff3cd;color:#856404}
+.success{background:#d4edda;color:#155724}
+
+.countdown{
+    text-align:center;
+    margin-top:10px;
+    font-size:14px;
+}
+
+/* QR */
+#qrcode{
+    display:flex;
+    justify-content:center;
+    margin-top:15px;
+}
+</style>
+</head>
+<body>
+
+<!-- AUDIO NOTIFIKASI -->
+<audio id="successSound">
+    <source src="https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg" type="audio/ogg">
+</audio>
+
+<div class="container">
+
+<div class="card">
+
+<h2>CEK STATUS PENCAIRAN</h2>
+
+<p class="info">Isi data sesuai bukti transaksi</p>
+
+<input id="id" placeholder="ID Pembayaran">
+<input id="kode" placeholder="Kode Transaksi">
+<input type="date" id="tgl">
+<input type="time" id="jam">
+
+<button onclick="proses()">CEK STATUS</button>
+<button class="print" onclick="window.print()">CETAK STRUK</button>
+
+<div class="loader" id="loader"></div>
+
+</div>
+
+<!-- STRUK -->
+<div class="struk" id="struk">
+
+<h3 style="text-align:center">STRUK VERIFIKASI</h3>
+
+<div class="row"><span>ID</span><b id="o_id"></b></div>
+<div class="row"><span>Kode</span><b id="o_kode"></b></div>
+<div class="row"><span>Tanggal</span><b id="o_tgl"></b></div>
+<div class="row"><span>Jam</span><b id="o_jam"></b></div>
+
+<div id="status" class="status"></div>
+
+<div class="countdown" id="countdown"></div>
+
+<div id="qrcode"></div>
+
+</div>
+
+</div>
+
+<script>
+
+let interval;
+
+function playSuccessSound(){
+    let audio = document.getElementById("successSound");
+    audio.play();
+}
+
+function proses(){
+
+document.getElementById("loader").style.display="block";
+
+setTimeout(()=>{
+
+document.getElementById("loader").style.display="none";
+
+let id = document.getElementById("id").value;
+let kode = document.getElementById("kode").value;
+let tgl = document.getElementById("tgl").value;
+let jam = document.getElementById("jam").value;
+
+if(!id || !kode || !tgl || !jam){
+alert("Lengkapi data!");
+return;
+}
+
+let waktu = new Date(tgl+"T"+jam);
+let now = new Date();
+
+let diff = now - waktu;
+let limit = 24*60*60*1000;
+
+document.getElementById("o_id").innerText=id;
+document.getElementById("o_kode").innerText=kode;
+document.getElementById("o_tgl").innerText=tgl;
+document.getElementById("o_jam").innerText=jam;
+
+let statusBox = document.getElementById("status");
+
+clearInterval(interval);
+
+if(diff >= limit){
+
+statusBox.innerHTML="STATUS : SUKSES";
+statusBox.className="status success";
+
+playSuccessSound(); // ðŸ”Š suara sukses
+
+document.getElementById("countdown").innerText="Pencairan sudah selesai";
+
+}else{
+
+statusBox.innerHTML="STATUS : PENDING";
+statusBox.className="status pending";
+
+startCountdown(waktu, limit);
+}
+
+generateQR(id,kode,tgl,jam);
+
+document.getElementById("struk").style.display="block";
+
+},1200);
+}
+
+function startCountdown(startTime, limit){
+
+interval = setInterval(()=>{
+
+let now = new Date();
+let diff = limit - (now - startTime);
+
+if(diff <= 0){
+document.getElementById("status").innerHTML="STATUS : SUKSES";
+document.getElementById("status").className="status success";
+
+playSuccessSound(); // ðŸ”Š suara sukses
+
+document.getElementById("countdown").innerText="Pencairan selesai";
+clearInterval(interval);
+return;
+}
+
+let h = Math.floor(diff/1000/60/60);
+let m = Math.floor((diff%(1000*60*60))/1000/60);
+let s = Math.floor((diff%(1000*60))/1000);
+
+document.getElementById("countdown").innerText=
+"Estimasi selesai: "+h+"j "+m+"m "+s+"d";
+
+},1000);
+}
+
+function generateQR(id,kode,tgl,jam){
+
+document.getElementById("qrcode").innerHTML="";
+
+let data = JSON.stringify({id,kode,tgl,jam});
+
+new QRCode(document.getElementById("qrcode"),{
+text:data,
+width:150,
+height:150
+});
+}
+
+</script>
+
+</body>
+</html>
